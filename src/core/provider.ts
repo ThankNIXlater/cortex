@@ -167,13 +167,25 @@ export class OpenAIProvider extends BaseProvider {
       tools: openAITools,
     });
 
-    const choice = response.choices[0];
+    const choice = response.choices?.[0];
+    if (!choice) {
+      return { content: '', toolCalls: [], stopReason: 'stop', usage: { inputTokens: 0, outputTokens: 0 } };
+    }
     const content = choice.message.content ?? '';
-    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map(tc => ({
-      id: tc.id,
-      name: tc.function.name,
-      input: JSON.parse(tc.function.arguments) as Record<string, unknown>,
-    }));
+    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map(tc => {
+      let parsedInput: Record<string, unknown> = {};
+      try {
+        parsedInput = JSON.parse(tc.function.arguments) as Record<string, unknown>;
+      } catch {
+        // Malformed arguments - use empty object, log warning
+        console.warn(`[provider] failed to parse tool call arguments for ${tc.function.name}`);
+      }
+      return {
+        id: tc.id,
+        name: tc.function.name,
+        input: parsedInput,
+      };
+    });
 
     return {
       content,

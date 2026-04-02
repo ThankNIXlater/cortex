@@ -241,11 +241,31 @@ program
         return;
     }
     if (options.clear) {
-        const files = fs.readdirSync(config.memoryDir);
-        for (const f of files) {
-            fs.unlinkSync(path.join(config.memoryDir, f));
+        try {
+            const files = fs.readdirSync(config.memoryDir);
+            let cleared = 0;
+            const errors = [];
+            for (const f of files) {
+                try {
+                    fs.unlinkSync(path.join(config.memoryDir, f));
+                    cleared++;
+                }
+                catch (err) {
+                    const error = err;
+                    errors.push(`${f}: ${error.message}`);
+                }
+            }
+            if (errors.length > 0) {
+                console.log(format_1.Colors.warning(`Memory partially cleared (${cleared} files). Errors:\n${errors.join('\n')}`));
+            }
+            else {
+                console.log(format_1.Colors.warning(`Memory cleared (${cleared} files).`));
+            }
         }
-        console.log(format_1.Colors.warning('Memory cleared.'));
+        catch (err) {
+            const error = err;
+            console.error(format_1.Colors.error(`Failed to clear memory: ${error.message}`));
+        }
         return;
     }
     const count = memory.getFragmentCount();
@@ -376,14 +396,16 @@ async function handleCommand(input, engine, memory, dreamEngine, _config, identi
 }
 async function readStdin() {
     return new Promise((resolve) => {
-        let data = '';
-        process.stdin.setEncoding('utf-8');
-        process.stdin.on('data', chunk => { data += chunk; });
-        process.stdin.on('end', () => resolve(data));
-        // Handle case where stdin is a TTY (no piped input)
+        // Handle case where stdin is a TTY (no piped input) - check BEFORE registering handlers
         if (process.stdin.isTTY) {
             resolve('');
+            return;
         }
+        let data = '';
+        process.stdin.setEncoding('utf-8');
+        process.stdin.on('data', (chunk) => { data += chunk; });
+        process.stdin.on('end', () => resolve(data));
+        process.stdin.on('error', () => resolve(data));
     });
 }
 program.parse(process.argv);

@@ -44,7 +44,7 @@ CORTEX is an **AI Agent Operating System** - a runtime for agents that remember,
 | Multi-model native | No | Partial | No | **YES - any LLM** |
 | Multi-agent spawn | No | No | No | **YES** |
 | Plugin system | No | No | No | **YES - drop-in tools** |
-| Session persistence | No | No | No | **YES** |
+| Session persistence | No | No | No | **YES - session logs** |
 | Original architecture | No (mirror) | No (shim) | No (hack) | **YES** |
 
 **The others are code mirrors or workarounds. CORTEX is new infrastructure.**
@@ -71,11 +71,12 @@ cortex identity --reset     # generate a new identity
 
 Example fingerprint: `3a7f:b2c1:9e4d:a081:7c3b:f510:2d8a:6e49`
 
-### 🌙 Dream Mode - Agents That Learn While Idle
-Dream Mode consolidates session logs into structured memory during downtime. When you stop chatting, CORTEX keeps working. Session logs are processed, key facts extracted, and long-term memory updated automatically.
+### 🌙 Dream Mode - Session Consolidation
+Dream Mode consolidates session logs into structured memory summaries. Session logs are processed, key content extracted, and long-term memory updated. The current implementation uses rule-based consolidation (no LLM call). LLM-powered dream consolidation is on the roadmap.
 
 ```bash
-cortex --dream              # run consolidation manually
+cortex chat --dream         # run consolidation and exit
+cortex memory --dream       # also runs consolidation
 cortex chat                 # dream runs automatically in background when due
 ```
 
@@ -113,7 +114,7 @@ cortex plugins --scaffold my-plugin      # generate a plugin skeleton
 ```
 
 ### 💾 Session Persistence
-Conversations survive process restarts. Session state is stored locally in `~/.cortex/sessions/`. Pick up exactly where you left off.
+Memory from each session is stored in `~/.cortex/memory/session-YYYY-MM-DD.md` files. Dream mode consolidates these into long-term memory. Full conversation-level session restore (pick up mid-conversation) is on the roadmap.
 
 ---
 

@@ -31,9 +31,13 @@ class GlobTool extends base_1.BaseTool {
     };
     async execute(input) {
         const pattern = input.pattern;
+        if (!pattern || typeof pattern !== 'string') {
+            return this.failure('pattern must be a non-empty string');
+        }
         const cwd = input.cwd ?? process.cwd();
         const ignore = input.ignore ?? ['node_modules/**', '.git/**', 'dist/**'];
-        const maxResults = input.maxResults ?? 100;
+        const rawMaxResults = input.maxResults ?? 100;
+        const maxResults = Math.max(1, Math.min(1000, rawMaxResults));
         try {
             const matches = (0, glob_1.sync)(pattern, {
                 cwd,

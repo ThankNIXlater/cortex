@@ -21,7 +21,12 @@ class WebSearchTool extends base_1.BaseTool {
     };
     async execute(input) {
         const query = input.query;
-        const count = input.count ?? 5;
+        if (!query || typeof query !== 'string' || !query.trim()) {
+            return this.failure('query must be a non-empty string');
+        }
+        const rawCount = input.count ?? 5;
+        // Clamp count to valid range
+        const count = Math.max(1, Math.min(20, rawCount));
         try {
             // DuckDuckGo instant answer API (no key required)
             const encoded = encodeURIComponent(query);

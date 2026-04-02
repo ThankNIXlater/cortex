@@ -1,7 +1,21 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
 import { Memory } from './memory';
 import { Colors, formatDream } from '../utils/format';
+
+// Atomic write helper to prevent corrupt dream state on crash
+function atomicWriteFile(filePath: string, content: string): void {
+  const dir = path.dirname(filePath);
+  const tmpFile = path.join(dir, `.tmp-${crypto.randomBytes(8).toString('hex')}`);
+  try {
+    fs.writeFileSync(tmpFile, content, { mode: 0o600 });
+    fs.renameSync(tmpFile, filePath);
+  } catch (err) {
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+    throw err;
+  }
+}
 
 export interface DreamState {
   lastDream: string;
@@ -36,7 +50,7 @@ export class DreamEngine {
   }
 
   private saveState(): void {
-    fs.writeFileSync(this.stateFile, JSON.stringify(this.state, null, 2));
+    atomicWriteFile(this.stateFile, JSON.stringify(this.state, null, 2));
   }
 
   shouldDream(intervalMinutes: number): boolean {

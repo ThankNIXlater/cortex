@@ -34,11 +34,28 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FileReadTool = void 0;
+exports.isPathAllowed = isPathAllowed;
 const fs = __importStar(require("fs"));
+const path = __importStar(require("path"));
+const os = __importStar(require("os"));
 const base_1 = require("./base");
+// Allowed root directories for file operations.
+// Restricts reads to home dir and /tmp to prevent reading /etc/shadow etc.
+const ALLOWED_ROOTS = [
+    os.homedir(),
+    '/tmp',
+    process.cwd(),
+];
+function isPathAllowed(filePath) {
+    const resolved = path.resolve(filePath);
+    return ALLOWED_ROOTS.some(root => {
+        const resolvedRoot = path.resolve(root);
+        return resolved === resolvedRoot || resolved.startsWith(resolvedRoot + path.sep);
+    });
+}
 class FileReadTool extends base_1.BaseTool {
     name = 'file_read';
-    description = 'Read the contents of a file. Supports optional line offset and limit for large files.';
+    description = 'Read the contents of a file. Supports optional line offset and limit for large files. Files must be within the home directory, /tmp, or current working directory.';
     inputSchema = {
         type: 'object',
         properties: {
@@ -59,10 +76,29 @@ class FileReadTool extends base_1.BaseTool {
     };
     async execute(input) {
         const filePath = input.path;
+        if (!filePath || typeof filePath !== 'string') {
+            return this.failure('path must be a non-empty string');
+        }
+        // Prevent path traversal attacks
+        if (!isPathAllowed(filePath)) {
+            return this.failure(`Access denied: path is outside allowed directories`);
+        }
         const offset = input.offset ?? 1;
         const limit = input.limit ?? undefined;
+        // Validate numeric inputs
+        if (offset < 1) {
+            return this.failure('offset must be >= 1');
+        }
+        if (limit !== undefined && limit < 1) {
+            return this.failure('limit must be >= 1');
+        }
         if (!fs.existsSync(filePath)) {
             return this.failure(`File not found: ${filePath}`);
+        }
+        // Ensure it's a file, not a directory or device
+        const stat = fs.statSync(filePath);
+        if (!stat.isFile()) {
+            return this.failure(`Path is not a regular file: ${filePath}`);
         }
         try {
             const content = fs.readFileSync(filePath, 'utf-8');

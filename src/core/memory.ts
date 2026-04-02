@@ -1,5 +1,21 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
+
+// Atomic write: write to temp file then rename to destination
+// This prevents partial writes from corrupting memory files
+function atomicWriteFile(filePath: string, content: string): void {
+  const dir = path.dirname(filePath);
+  const tmpFile = path.join(dir, `.tmp-${crypto.randomBytes(8).toString('hex')}`);
+  try {
+    fs.writeFileSync(tmpFile, content, { mode: 0o600 });
+    fs.renameSync(tmpFile, filePath);
+  } catch (err) {
+    // Clean up temp file if rename failed
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+    throw err;
+  }
+}
 
 export interface MemoryFragment {
   topic: string;
@@ -99,25 +115,29 @@ export class Memory {
   }
 
   saveTopic(topic: string, content: string, importance = 5): void {
+    // Clamp importance to valid range
+    const clampedImportance = Math.max(1, Math.min(10, importance));
     const existing = this.store.fragments.find(f => f.topic === topic);
     if (existing) {
       existing.content = content;
       existing.updatedAt = new Date().toISOString();
-      existing.importance = importance;
+      existing.importance = clampedImportance;
     } else {
       this.store.fragments.push({
         topic,
         content,
         updatedAt: new Date().toISOString(),
-        importance,
+        importance: clampedImportance,
       });
     }
-    fs.writeFileSync(this.getTopicFilePath(topic), content);
+    // Use atomic write to prevent corruption
+    atomicWriteFile(this.getTopicFilePath(topic), content);
   }
 
   updateSummary(summary: string): void {
     this.store.summary = summary;
-    fs.writeFileSync(this.getMemoryFilePath(), summary);
+    // Use atomic write to prevent corruption
+    atomicWriteFile(this.getMemoryFilePath(), summary);
   }
 
   // Append to today's session log
@@ -125,6 +145,7 @@ export class Memory {
     const today = new Date().toISOString().slice(0, 10);
     const logPath = path.join(this.memoryDir, `session-${today}.md`);
     const timestamp = new Date().toISOString();
+    // appendFileSync is inherently less atomic but acceptable for append-only logs
     fs.appendFileSync(logPath, `\n[${timestamp}]\n${entry}\n`);
   }
 

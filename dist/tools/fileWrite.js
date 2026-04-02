@@ -37,9 +37,10 @@ exports.FileWriteTool = void 0;
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const base_1 = require("./base");
+const fileRead_1 = require("./fileRead");
 class FileWriteTool extends base_1.BaseTool {
     name = 'file_write';
-    description = 'Write content to a file. Creates parent directories if needed. Overwrites existing files.';
+    description = 'Write content to a file. Creates parent directories if needed. Overwrites existing files. Files must be within the home directory, /tmp, or current working directory.';
     inputSchema = {
         type: 'object',
         properties: {
@@ -60,10 +61,24 @@ class FileWriteTool extends base_1.BaseTool {
     };
     async execute(input) {
         const filePath = input.path;
+        if (!filePath || typeof filePath !== 'string') {
+            return this.failure('path must be a non-empty string');
+        }
+        // Prevent path traversal attacks
+        if (!(0, fileRead_1.isPathAllowed)(filePath)) {
+            return this.failure(`Access denied: path is outside allowed directories`);
+        }
         const content = input.content;
+        if (typeof content !== 'string') {
+            return this.failure('content must be a string');
+        }
         const append = input.append ?? false;
         try {
-            const dir = path.dirname(filePath);
+            const dir = path.dirname(path.resolve(filePath));
+            // Also check the resolved directory is allowed
+            if (!(0, fileRead_1.isPathAllowed)(dir)) {
+                return this.failure(`Access denied: target directory is outside allowed directories`);
+            }
             if (!fs.existsSync(dir)) {
                 fs.mkdirSync(dir, { recursive: true });
             }

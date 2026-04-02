@@ -38,32 +38,58 @@ class GrepTool extends base_1.BaseTool {
     };
     async execute(input) {
         const pattern = input.pattern;
+        if (!pattern || typeof pattern !== 'string') {
+            return this.failure('pattern must be a non-empty string');
+        }
         const searchPath = input.path ?? '.';
         const recursive = input.recursive ?? true;
         const ignoreCase = input.ignoreCase ?? false;
         const include = input.include;
-        const maxResults = input.maxResults ?? 50;
-        const flags = [
-            '-n',
-            recursive ? '-r' : '',
-            ignoreCase ? '-i' : '',
-            include ? `--include="${include}"` : '',
-        ]
-            .filter(Boolean)
-            .join(' ');
-        const cmd = `grep ${flags} ${JSON.stringify(pattern)} ${JSON.stringify(searchPath)} 2>/dev/null | head -${maxResults}`;
+        const rawMaxResults = input.maxResults ?? 50;
+        // Clamp max results to reasonable range
+        const maxResults = Math.max(1, Math.min(500, rawMaxResults));
+        // Build args array - avoids shell injection by using spawnSync (no shell)
+        const args = ['-n'];
+        if (recursive)
+            args.push('-r');
+        if (ignoreCase)
+            args.push('-i');
+        if (include) {
+            // Validate include pattern - only allow safe glob characters
+            if (!/^[a-zA-Z0-9.*_\-{}[\],]+$/.test(include)) {
+                return this.failure('include pattern contains invalid characters');
+            }
+            args.push(`--include=${include}`);
+        }
+        args.push(pattern);
+        args.push(searchPath);
         try {
-            const output = (0, child_process_1.execSync)(cmd, { encoding: 'utf-8', timeout: 15000 });
+            // Use spawnSync instead of execSync to avoid shell injection
+            const result = (0, child_process_1.spawnSync)('grep', args, {
+                encoding: 'utf-8',
+                timeout: 15000,
+                maxBuffer: 10 * 1024 * 1024,
+            });
+            if (result.error) {
+                return this.failure(`Grep failed: ${result.error.message}`);
+            }
+            // grep exits with status 1 when no matches found (not an error)
+            if (result.status === 1) {
+                return this.success('No matches found.');
+            }
+            if (result.status !== 0 && result.status !== null) {
+                return this.failure(`Grep failed with status ${result.status}: ${result.stderr}`);
+            }
+            const output = result.stdout ?? '';
             if (!output.trim()) {
                 return this.success('No matches found.');
             }
-            return this.success(output);
+            // Limit output lines
+            const lines = output.split('\n').slice(0, maxResults);
+            return this.success(lines.join('\n'));
         }
         catch (err) {
             const error = err;
-            if (error.status === 1) {
-                return this.success('No matches found.');
-            }
             return this.failure(`Grep failed: ${error.message}`);
         }
     }

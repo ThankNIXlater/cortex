@@ -20,7 +20,14 @@ export class WebSearchTool extends BaseTool {
 
   async execute(input: ToolInput): Promise<ToolResult> {
     const query = input.query as string;
-    const count = (input.count as number) ?? 5;
+
+    if (!query || typeof query !== 'string' || !query.trim()) {
+      return this.failure('query must be a non-empty string');
+    }
+
+    const rawCount = (input.count as number) ?? 5;
+    // Clamp count to valid range
+    const count = Math.max(1, Math.min(20, rawCount));
 
     try {
       // DuckDuckGo instant answer API (no key required)

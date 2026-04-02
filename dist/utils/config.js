@@ -74,22 +74,28 @@ function loadConfig() {
 function saveConfig(config) {
     const cortexDir = getCortexDir();
     if (!fs.existsSync(cortexDir)) {
-        fs.mkdirSync(cortexDir, { recursive: true });
+        // Create with restrictive permissions (owner only)
+        fs.mkdirSync(cortexDir, { recursive: true, mode: 0o700 });
     }
     const existing = loadConfig();
     const merged = { ...existing, ...config };
-    fs.writeFileSync(getConfigPath(), JSON.stringify(merged, null, 2));
+    // Write config with owner-only permissions since it may contain API keys
+    fs.writeFileSync(getConfigPath(), JSON.stringify(merged, null, 2), { mode: 0o600 });
 }
 function ensureDirs(config) {
+    const cortexDir = getCortexDir();
+    // Main cortex dir: owner-only access
+    if (!fs.existsSync(cortexDir)) {
+        fs.mkdirSync(cortexDir, { recursive: true, mode: 0o700 });
+    }
     const dirs = [
-        getCortexDir(),
         config.memoryDir,
         config.pluginsDir,
-        path.join(getCortexDir(), 'sessions'),
+        path.join(cortexDir, 'sessions'),
     ];
     for (const d of dirs) {
         if (!fs.existsSync(d)) {
-            fs.mkdirSync(d, { recursive: true });
+            fs.mkdirSync(d, { recursive: true, mode: 0o700 });
         }
     }
 }

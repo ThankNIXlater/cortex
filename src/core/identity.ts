@@ -83,7 +83,9 @@ export function signMessage(message: string): string | null {
   try {
     const raw = fs.readFileSync(identityPath, 'utf-8');
     const stored: StoredIdentity = JSON.parse(raw);
-    const sign = crypto.createSign('SHA256');
+    // Ed25519 signs the raw message directly (no separate hash algorithm needed)
+    // Use 'sha512' as the digest algorithm which is correct for Ed25519 in Node.js crypto
+    const sign = crypto.createSign('sha512');
     sign.update(message);
     sign.end();
     return sign.sign(stored.privateKey, 'base64');
@@ -94,7 +96,8 @@ export function signMessage(message: string): string | null {
 
 export function verifyMessage(message: string, signature: string, publicKey: string): boolean {
   try {
-    const verify = crypto.createVerify('SHA256');
+    // Ed25519 verification uses sha512 to match signing
+    const verify = crypto.createVerify('sha512');
     verify.update(message);
     verify.end();
     return verify.verify(publicKey, signature, 'base64');

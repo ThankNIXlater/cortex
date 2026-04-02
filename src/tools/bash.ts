@@ -1,6 +1,10 @@
 import { execSync } from 'child_process';
 import { BaseTool, ToolInput, ToolResult } from './base';
 
+// Maximum timeout cap: 5 minutes
+const MAX_TIMEOUT_MS = 300000;
+const MIN_TIMEOUT_MS = 1000;
+
 export class BashTool extends BaseTool {
   readonly name = 'bash';
   readonly description = 'Execute a shell command and return the output. Use for running scripts, checking system state, installing packages, etc.';
@@ -13,7 +17,7 @@ export class BashTool extends BaseTool {
       },
       timeout: {
         type: 'number',
-        description: 'Timeout in milliseconds (default: 30000)',
+        description: 'Timeout in milliseconds (default: 30000, max: 300000)',
       },
       cwd: {
         type: 'string',
@@ -25,7 +29,14 @@ export class BashTool extends BaseTool {
 
   async execute(input: ToolInput): Promise<ToolResult> {
     const command = input.command as string;
-    const timeout = (input.timeout as number) ?? 30000;
+
+    if (!command || typeof command !== 'string' || !command.trim()) {
+      return this.failure('command must be a non-empty string');
+    }
+
+    const rawTimeout = (input.timeout as number) ?? 30000;
+    // Clamp timeout to valid range
+    const timeout = Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, rawTimeout));
     const cwd = (input.cwd as string) ?? process.cwd();
 
     try {
